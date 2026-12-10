@@ -1,18 +1,21 @@
 // 모든 데이터는 plan.json에서 읽는다. 일정/장소 변경은 plan.json만 수정하면 된다.
+// Plan B(비 오는 날) 및 Plan A 보정은 plan-b.json에서 읽어 합친다. plan.json은 건드리지 않는다.
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-let plan, places = {}, usage = {}, map, layer, markers = {}, here = null, hereMarker = null;
+let plan, planBData = null, places = {}, usage = {}, map, layer, markers = {}, here = null, hereMarker = null;
 
 function mapsUrl(p) {
   if (p.url) return p.url;
   if (p.cid) return `https://maps.google.com/?cid=${p.cid}`;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.q || p.name)}`;
 }
-const dirUrl = (p) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=transit`;
+const dirUrl = (p) => (p.lat != null && p.lng != null)
+  ? `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}&travelmode=transit`
+  : mapsUrl(p);
 
 function distance(p) {
-  if (!here) return null;
+  if (!here || p.lat == null || p.lng == null) return null;
   const R = 6371000, rad = (d) => (d * Math.PI) / 180;
   const dLat = rad(p.lat - here.lat), dLng = rad(p.lng - here.lng);
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(here.lat)) * Math.cos(rad(p.lat)) * Math.sin(dLng / 2) ** 2;
@@ -73,6 +76,7 @@ function popupHtml(p) {
 }
 
 function addMarker(p, opts = {}) {
+  if (p.lat == null || p.lng == null) return null; // 좌표 없는 장소(Plan B 신규)는 지도에 표시하지 않음
   let m;
   if (opts.num != null) {
     m = L.marker([p.lat, p.lng], {
@@ -91,7 +95,7 @@ function addMarker(p, opts = {}) {
 
 function focusPlace(id) {
   const p = places[id];
-  if (!p) return;
+  if (!p || p.lat == null || p.lng == null) return;
   map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 16), { duration: 0.6 });
   markers[id]?.openPopup();
   highlight(id, false);
@@ -104,6 +108,7 @@ function highlight(id, scroll = true) {
 
 let lastBounds = null;
 function fit(latlngs) {
+  latlngs = latlngs.filter(([la, ln]) => la != null && ln != null);
   if (!latlngs.length) return;
   lastBounds = L.latLngBounds(latlngs);
   map.fitBounds(lastBounds, { padding: [30, 30], maxZoom: 16 });
@@ -141,7 +146,7 @@ function renderPlaces() {
     ${mode === 'dist' && !here ? '<div class="item-note">현위치를 확인하는 중이라 우선 방문 일정 순으로 보여줍니다.</div>' : ''}
     ${html}`;
   list.forEach((p) => addMarker(p));
-  fit(list.map((p) => [p.lat, p.lng]));
+  fit(list.filter((p) => p.lat != null && p.lng != null).map((p) => [p.lat, p.lng]));
 }
 
 // 이전 장소 → 이 장소 이동 구간 (시간·수단·환승·요금·예약)
@@ -158,8 +163,67 @@ function legHtml(t) {
       </div>`;
 }
 
+// ---- Plan A/B (plan-b.json) ----
+function cloneItem(it) { return { ...it, places: [...(it.places || [])], tips: [...(it.tips || [])] }; }
+function applyDayEdits(items, edits) {
+  if (!edits) return items;
+  let out = items.map(cloneItem);
+  (edits.removeTimes || []).forEach((t) => { out = out.filter((it) => it.time !== t); });
+  Object.entries(edits.replace || {}).forEach(([t, ni]) => {
+    const i = out.findIndex((it) => it.time === t);
+    if (i >= 0) out[i] = cloneItem(ni);
+  });
+  (edits.add || []).forEach((ni) => out.push(cloneItem(ni)));
+  Object.entries(edits.addTips || {}).forEach(([t, tips]) => {
+    const it = out.find((x) => x.time === t);
+    if (it) it.tips.push(...tips);
+  });
+  return out;
+}
+const planModeKey = (date) => `planMode:${date}`;
+const getPlanMode = (date) => (localStorage.getItem(planModeKey(date)) === 'B' ? 'B' : 'A');
+function setPlanMode(date, mode) { localStorage.setItem(planModeKey(date), mode); render(); }
+function dayView(day) {
+  const o = planBData?.days?.[day.date] || null;
+  let items = applyDayEdits(day.items, o?.planA);
+  let note = o?.planA?.note || '';
+  let mode = 'A';
+  if (o?.planB) {
+    mode = getPlanMode(day.date);
+    if (mode === 'B') { items = applyDayEdits(items, o.planB); note = o.planB.note || note; }
+  }
+  items = [...items].sort((a, b) => a.time.localeCompare(b.time));
+  return { items, note, mode, hasB: !!o?.planB };
+}
+async function loadPlanB() {
+  try {
+    const r = await fetch('plan-b.json', { cache: 'no-cache' });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (e) { return null; }
+}
+function applyPlanB() {
+  if (!planBData) return;
+  (planBData.places || []).forEach((p) => { places[p.id] = p; });
+  (planBData.infoAdd || []).forEach((s) => plan.trip.info.push(s));
+  Object.entries(planBData.days || {}).forEach(([date, o]) => {
+    const day = plan.days.find((d) => d.date === date);
+    if (!day) return;
+    const collect = (edits, isB) => {
+      if (!edits) return;
+      const pushIds = (it) => (it.places || []).forEach((id) => {
+        (usage[id] ||= []).push({ date, label: day.label, time: it.time, planB: isB });
+      });
+      (edits.add || []).forEach(pushIds);
+      Object.values(edits.replace || {}).forEach(pushIds);
+    };
+    collect(o.planA, false);
+    collect(o.planB, true);
+  });
+}
+
 function renderDay(day) {
-  const items = [...day.items].sort((a, b) => a.time.localeCompare(b.time));
+  const { items, note, mode, hasB } = dayView(day);
   const route = [];
   const wd = weekday(day.date);
   let n = 0;
@@ -171,7 +235,7 @@ function renderDay(day) {
     } else if (ps.length) {
       const main = ps[0];
       const last = route[route.length - 1];
-      if (!last || last.id !== main.id) route.push(main);
+      if (main.lat != null && main.lng != null && (!last || last.id !== main.id)) route.push(main);
       num = ++n;
       addMarker(main, { num });
       ps.slice(1).forEach((p) => addMarker(p, { small: true }));
@@ -183,17 +247,23 @@ function renderDay(day) {
           <span class="time">${esc(it.time)}</span>
           ${num ? `<span class="num">${num}</span>` : ''}
           <span class="item-title">${esc(it.title)}</span>
+          ${it.fixed ? '<span class="fixed-tag">예약 확정</span>' : ''}
         </div>
         ${it.note ? `<div class="item-note">${esc(it.note)}</div>` : ''}
+        ${it.planBReason ? `<div class="item-note planb-why">☔ ${esc(it.planBReason)}</div>` : ''}
         ${(it.tips || []).length ? `<ul class="tips">${it.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
         ${rows}
       </div>`;
   }).join('');
-  $('#content').innerHTML = `<div class="section-title">${esc(day.label)} · ${esc(day.title)}</div>${html}`;
+  const tabs = hasB ? `<div class="plan-tabs" role="tablist" aria-label="플랜 선택">
+      <button type="button" data-planmode="A" class="${mode === 'A' ? 'on' : ''}">☀️ Plan A · 기본</button>
+      <button type="button" data-planmode="B" class="${mode === 'B' ? 'on' : ''}">☔ Plan B · 비 오는 날</button>
+    </div>` : '';
+  $('#content').innerHTML = `<div class="section-title">${esc(day.label)} · ${esc(day.title)}</div>${tabs}${note ? `<div class="plan-note">${esc(note)}</div>` : ''}${html}`;
   if (route.length > 1) {
     L.polyline(route.map((p) => [p.lat, p.lng]), { color: '#2e86ab', weight: 4, opacity: 0.8, dashArray: '8 6' }).addTo(layer);
   }
-  fit(items.flatMap((it) => (it.places || []).map((id) => places[id]).filter(Boolean).map((p) => [p.lat, p.lng])));
+  fit(items.flatMap((it) => (it.places || []).map((id) => places[id]).filter((p) => p && p.lat != null && p.lng != null).map((p) => [p.lat, p.lng])));
 }
 
 // 해시 형식: #<탭> 또는 #<날짜>@<시간> (해당 일정으로 스크롤)
@@ -251,6 +321,8 @@ async function init() {
   plan.days.forEach((d) => d.items.forEach((it) => (it.places || []).forEach((id) => {
     (usage[id] ||= []).push({ date: d.date, label: d.label, time: it.time, planB: it.route === false });
   })));
+  planBData = await loadPlanB();
+  applyPlanB();
   document.title = plan.trip.title;
   $('#title').textContent = plan.trip.title;
   $('#tabs').innerHTML = [['places', '장소'], ...plan.days.map((d) => [d.date, d.label])]
@@ -261,6 +333,8 @@ async function init() {
   });
   $('#content').addEventListener('click', (e) => {
     if (e.target.closest('a')) return;
+    const pm = e.target.closest('[data-planmode]');
+    if (pm) { setPlanMode(currentTab(), pm.dataset.planmode); return; }
     const sort = e.target.closest('[data-sort]');
     if (sort) { localStorage.setItem('placeSort', sort.dataset.sort); render(); return; }
     const go = e.target.closest('[data-go]');
@@ -312,3 +386,8 @@ async function init() {
 }
 
 init().catch((e) => { $('#content').textContent = `plan.json을 불러오지 못했습니다: ${e.message}`; });
+
+// PWA: 서비스 워커 등록 (실패해도 일정 표시는 그대로 동작)
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}

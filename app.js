@@ -55,7 +55,7 @@ function placeRow(p, extra = '', wd = null) {
           <div class="place-name">${esc(p.name)}</div>
           <div class="place-sub">
             <span class="badge" style="color:${c.color};border-color:${c.color}">${esc(c.label)}</span>
-            ${p.source === 'list' ? '<span class="tag saved">★ 저장됨</span>' : ''}
+            ${p.source === 'list' ? '<span class="tag saved">★ 저장됨</span>' : p.source === 'insta' ? '<span class="tag saved">★ 인스타</span>' : ''}
             <span class="dist" data-dist="${esc(p.id)}">${fmtDist(distance(p))}</span>
             ${extra}
           </div>

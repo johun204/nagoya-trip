@@ -4,6 +4,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let plan, planBData = null, places = {}, usage = {}, map, layer, markers = {}, here = null, hereMarker = null;
+const hasMap = () => typeof L !== 'undefined' && !!map && !!layer; // Leaflet CDN 실패 시에도 일정은 표시
 
 function mapsUrl(p) {
   if (p.url) return p.url;
@@ -76,6 +77,7 @@ function popupHtml(p) {
 }
 
 function addMarker(p, opts = {}) {
+  if (!hasMap()) return null;
   if (p.lat == null || p.lng == null) return null; // 좌표 없는 장소(Plan B 신규)는 지도에 표시하지 않음
   let m;
   if (opts.num != null) {
@@ -96,6 +98,7 @@ function addMarker(p, opts = {}) {
 function focusPlace(id) {
   const p = places[id];
   if (!p || p.lat == null || p.lng == null) return;
+  if (!hasMap()) { highlight(id, false); return; }
   map.flyTo([p.lat, p.lng], Math.max(map.getZoom(), 16), { duration: 0.6 });
   markers[id]?.openPopup();
   highlight(id, false);
@@ -109,7 +112,7 @@ function highlight(id, scroll = true) {
 let lastBounds = null;
 function fit(latlngs) {
   latlngs = latlngs.filter(([la, ln]) => la != null && ln != null);
-  if (!latlngs.length) return;
+  if (!latlngs.length || !hasMap()) return;
   lastBounds = L.latLngBounds(latlngs);
   map.fitBounds(lastBounds, { padding: [30, 30], maxZoom: 16 });
 }
@@ -260,7 +263,7 @@ function renderDay(day) {
       <button type="button" data-planmode="B" class="${mode === 'B' ? 'on' : ''}">☔ Plan B · 비 오는 날</button>
     </div>` : '';
   $('#content').innerHTML = `<div class="section-title">${esc(day.label)} · ${esc(day.title)}</div>${tabs}${note ? `<div class="plan-note">${esc(note)}</div>` : ''}${html}`;
-  if (route.length > 1) {
+  if (route.length > 1 && hasMap()) {
     L.polyline(route.map((p) => [p.lat, p.lng]), { color: '#2e86ab', weight: 4, opacity: 0.8, dashArray: '8 6' }).addTo(layer);
   }
   fit(items.flatMap((it) => (it.places || []).map((id) => places[id]).filter((p) => p && p.lat != null && p.lng != null).map((p) => [p.lat, p.lng])));
@@ -285,7 +288,7 @@ function render() {
     b.classList.toggle('on', b.dataset.tab === key);
     if (b.dataset.tab === key) b.scrollIntoView({ inline: 'nearest', block: 'nearest' });
   });
-  layer.clearLayers();
+  if (layer) layer.clearLayers();
   markers = {};
   const day = plan.days.find((d) => d.date === key);
   day ? renderDay(day) : renderPlaces();
@@ -309,7 +312,7 @@ function onPosition(pos) {
   here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
   $('#loc-status').textContent = `📍 현위치 ±${Math.round(pos.coords.accuracy)}m`;
   if (!hereMarker) {
-    hereMarker = L.circleMarker([here.lat, here.lng], { radius: 7, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1 }).addTo(map).bindPopup('현위치');
+    if (hasMap()) hereMarker = L.circleMarker([here.lat, here.lng], { radius: 7, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1 }).addTo(map).bindPopup('현위치');
   } else hereMarker.setLatLng([here.lat, here.lng]);
   document.querySelectorAll('[data-dist]').forEach((el) => { el.textContent = fmtDist(distance(places[el.dataset.dist])); });
   if (first && currentTab() === 'places' && (localStorage.getItem('placeSort') || 'dist') === 'dist') render(); // 가까운 순으로 다시 정렬
@@ -347,17 +350,22 @@ async function init() {
   new ResizeObserver(syncHeadH).observe($('header'));
   syncHeadH();
 
-  map = L.map('map', { zoomControl: true });
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors',
-  }).addTo(map);
-  layer = L.layerGroup().addTo(map);
+  if (typeof L !== 'undefined') {
+    map = L.map('map', { zoomControl: true });
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19, attribution: '&copy; OpenStreetMap contributors',
+    }).addTo(map);
+    layer = L.layerGroup().addTo(map);
+  } else {
+    document.body.classList.add('map-hidden');
+    $('#map').textContent = '지도를 불러오지 못했습니다. 일정은 그대로 볼 수 있습니다.';
+  }
 
   const setMapHidden = (hidden) => {
     document.body.classList.toggle('map-hidden', hidden);
     $('#map-toggle').textContent = hidden ? '🗺 지도 펴기' : '🗺 지도 접기';
     localStorage.setItem('mapHidden', hidden ? '1' : '');
-    if (!hidden) { map.invalidateSize(); if (lastBounds) map.fitBounds(lastBounds, { padding: [30, 30], maxZoom: 16 }); }
+    if (!hidden && map) { map.invalidateSize(); if (lastBounds) map.fitBounds(lastBounds, { padding: [30, 30], maxZoom: 16 }); }
   };
   $('#map-toggle').addEventListener('click', () => setMapHidden(!document.body.classList.contains('map-hidden')));
   setMapHidden(!!localStorage.getItem('mapHidden'));

@@ -5,6 +5,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 
 let plan, planBData = null, places = {}, usage = {}, map, layer, markers = {}, here = null, hereMarker = null;
 let planRaw = '', planBRaw = '', swRegistration = null, lastVisibleCheck = 0; // 즉시 갱신용 상태
+let dayState = null; // 지금 화면의 플랜 상태(헤더 Plan A/B 스위치용)
 const hasMap = () => typeof L !== 'undefined' && !!map && !!layer; // Leaflet CDN 실패 시에도 일정은 표시
 
 function mapsUrl(p) {
@@ -187,6 +188,22 @@ function applyDayEdits(items, edits) {
 const planModeKey = (date) => `planMode:${date}`;
 const getPlanMode = (date) => (localStorage.getItem(planModeKey(date)) === 'B' ? 'B' : 'A');
 function setPlanMode(date, mode) { localStorage.setItem(planModeKey(date), mode); render(); }
+// 헤더의 Plan A/B 스위치: B안이 있는 날에만 보이고, 지금 모드를 표시한다
+function syncHeadTools() {
+  const sw = $('#plan-switch');
+  if (!sw) return;
+  sw.hidden = !dayState?.hasB;
+  sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.planmode === (dayState?.mode || 'A')));
+}
+// 상세설명(메모·팁·이동 구간·장소 부가정보) 접기/펴기 — 선택은 기기에 저장한다
+function setDetailsHidden(hidden) {
+  document.body.classList.toggle('details-hidden', hidden);
+  try { localStorage.setItem('detailsHidden', hidden ? '1' : ''); } catch (e) {}
+  const btn = $('#detail-toggle');
+  if (!btn) return;
+  btn.textContent = hidden ? '상세 보기' : '상세 숨기기';
+  btn.setAttribute('aria-pressed', hidden ? 'false' : 'true');
+}
 function dayView(day) {
   const o = planBData?.days?.[day.date] || null;
   let items = applyDayEdits(day.items, o?.planA);
@@ -261,6 +278,7 @@ function applyPlanB() {
 
 function renderDay(day) {
   const { items, note, mode, hasB } = dayView(day);
+  dayState = { mode, hasB }; // 헤더 스위치가 이 값을 따른다(syncHeadTools)
   const route = [];
   const wd = weekday(day.date);
   let n = 0;
@@ -292,11 +310,7 @@ function renderDay(day) {
         ${rows}
       </div>`;
   }).join('');
-  const tabs = hasB ? `<div class="plan-tabs" role="tablist" aria-label="플랜 선택">
-      <button type="button" data-planmode="A" class="${mode === 'A' ? 'on' : ''}">☀️ Plan A · 기본</button>
-      <button type="button" data-planmode="B" class="${mode === 'B' ? 'on' : ''}">☔ Plan B · 비 오는 날</button>
-    </div>` : '';
-  $('#content').innerHTML = `<div class="section-title">${esc(day.label)} · ${esc(day.title)}</div>${tabs}${note ? `<div class="plan-note">${esc(note)}</div>` : ''}${html}`;
+  $('#content').innerHTML = `<div class="section-title">${esc(day.label)} · ${esc(day.title)}</div>${note ? `<div class="plan-note">${esc(note)}</div>` : ''}${html}`;
   if (route.length > 1 && hasMap()) {
     L.polyline(route.map((p) => [p.lat, p.lng]), { color: '#2e86ab', weight: 4, opacity: 0.8, dashArray: '8 6' }).addTo(layer);
   }
@@ -328,7 +342,9 @@ function render(opts = {}) {
   if (layer) layer.clearLayers();
   markers = {};
   const day = plan.days.find((d) => d.date === key);
-  day ? renderDay(day) : renderPlaces();
+  if (day) renderDay(day);
+  else { dayState = null; renderPlaces(); }
+  syncHeadTools();
   if (view) {
     map.setView(view.center, view.zoom, { animate: false }); // fit()이 옮긴 화면을 원래대로
     requestAnimationFrame(() => window.scrollTo(0, scrollY));
@@ -371,8 +387,6 @@ async function init() {
   });
   $('#content').addEventListener('click', (e) => {
     if (e.target.closest('a')) return;
-    const pm = e.target.closest('[data-planmode]');
-    if (pm) { setPlanMode(currentTab(), pm.dataset.planmode); return; }
     const sort = e.target.closest('[data-sort]');
     if (sort) { localStorage.setItem('placeSort', sort.dataset.sort); render(); return; }
     const go = e.target.closest('[data-go]');
@@ -380,6 +394,13 @@ async function init() {
     const el = e.target.closest('.place');
     if (el) focusPlace(el.dataset.place);
   });
+  // 헤더 도구줄: Plan A/B 스위치 · 상세 숨기기/보기
+  $('#head-tools').addEventListener('click', (e) => {
+    const pm = e.target.closest('[data-planmode]');
+    if (pm) { setPlanMode(currentTab(), pm.dataset.planmode); return; }
+    if (e.target.closest('#detail-toggle')) setDetailsHidden(!document.body.classList.contains('details-hidden'));
+  });
+  setDetailsHidden(!!localStorage.getItem('detailsHidden'));
 
   const syncHeadH = () => document.documentElement.style.setProperty('--head-h', `${$('header').offsetHeight}px`);
   new ResizeObserver(syncHeadH).observe($('header'));

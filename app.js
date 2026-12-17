@@ -204,6 +204,14 @@ function setDetailsHidden(hidden) {
   btn.textContent = hidden ? '상세 보기' : '상세 숨기기';
   btn.setAttribute('aria-pressed', hidden ? 'false' : 'true');
 }
+// 글자 크기: 작게(small·기본) · 보통(medium) · 크게(large) — 선택은 기기에 저장
+const FONT_LEVELS = ['small', 'medium', 'large'];
+function setFontLevel(level) {
+  if (!FONT_LEVELS.includes(level)) level = 'small';
+  document.documentElement.dataset.font = level;
+  try { localStorage.setItem('fontLevel', level); } catch (e) {}
+  document.querySelectorAll('#font-size button').forEach((b) => b.classList.toggle('on', b.dataset.font === level));
+}
 function dayView(day) {
   const o = planBData?.days?.[day.date] || null;
   let items = applyDayEdits(day.items, o?.planA);
@@ -394,12 +402,15 @@ async function init() {
     const el = e.target.closest('.place');
     if (el) focusPlace(el.dataset.place);
   });
-  // 헤더 도구줄: Plan A/B 스위치 · 상세 숨기기/보기
+  // 헤더 도구줄: Plan A/B 스위치 · 글자 크기 · 상세 숨기기/보기
   $('#head-tools').addEventListener('click', (e) => {
     const pm = e.target.closest('[data-planmode]');
     if (pm) { setPlanMode(currentTab(), pm.dataset.planmode); return; }
+    const fs = e.target.closest('[data-font]');
+    if (fs) { setFontLevel(fs.dataset.font); return; }
     if (e.target.closest('#detail-toggle')) setDetailsHidden(!document.body.classList.contains('details-hidden'));
   });
+  setFontLevel(localStorage.getItem('fontLevel') || 'small');
   setDetailsHidden(!!localStorage.getItem('detailsHidden'));
 
   const syncHeadH = () => document.documentElement.style.setProperty('--head-h', `${$('header').offsetHeight}px`);

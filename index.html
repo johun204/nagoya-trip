@@ -13,6 +13,7 @@
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
+  <script>/* 글자 크기를 첫 화면부터 적용(기본=가장 작게) */try{var f=localStorage.getItem('fontLevel');if(f)document.documentElement.dataset.font=f;}catch(e){}</script>
   <title>나고야 여행</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="style.css">
@@ -31,6 +32,11 @@
       <div id="plan-switch" class="plan-switch" role="group" aria-label="플랜 선택" hidden>
         <button type="button" data-planmode="A">☀ Plan A</button>
         <button type="button" data-planmode="B">☔ Plan B</button>
+      </div>
+      <div id="font-size" class="font-size" role="group" aria-label="글자 크기">
+        <button type="button" data-font="small" aria-label="글자 작게" title="작게">가−</button>
+        <button type="button" data-font="medium" aria-label="글자 보통" title="보통">가</button>
+        <button type="button" data-font="large" aria-label="글자 크게" title="크게">가+</button>
       </div>
       <button type="button" id="detail-toggle" class="detail-toggle" aria-pressed="true">상세 숨기기</button>
     </div>

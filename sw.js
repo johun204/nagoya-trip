@@ -1,7 +1,19 @@
-/* 나고야 여행 플래너 — 오프라인 캐시 (정적 파일만, 지도 타일·CDN은 제외) */
-const CACHE = 'nagoya-trip-v3';
-const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'plan.json', 'plan-b.json', 'manifest.webmanifest', 'icon.svg',
+/* 나고야 여행 플래너 — 오프라인 지원 + 즉시 갱신
+   - 일정(plan.json·plan-b.json): HTTP 캐시까지 우회(no-store)한 네트워크 우선 → 수정이 바로 보임
+   - 앱 셸(index.html·app.js·style.css·manifest·아이콘): ETag 재검증(no-cache) 네트워크 우선 → 온라인이면 항상 최신
+   - Leaflet CDN만 캐시 우선(오프라인 지도), 지도 타일은 그대로 통과
+*/
+const CACHE = 'nagoya-trip-v4';
+const ASSETS = ['./', 'index.html', 'style.css', 'app.js', 'plan.json', 'plan-b.json', 'manifest.webmanifest',
+  'icon.svg', 'icon-192.png', 'icon-512.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'];
+
+const putInCache = (req, res) => {
+  const copy = res.clone();
+  caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => null);
+};
+// 같은 오리진 리소스는 정상 응답만 저장(404·오류 페이지가 캐시를 덮지 않게)
+const storeFresh = (req, res) => { if (res && res.ok) putInCache(req, res); };
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -19,39 +31,38 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// 네트워크 우선: 성공하면 캐시를 갱신하고 그 응답을 쓰고, 실패(오프라인)할 때만 캐시로 대체
+function networkFirst(e, init) {
+  const req = init ? new Request(e.request, init) : e.request;
+  return fetch(req)
+    .then((res) => { storeFresh(e.request, res); return res; })
+    .catch(() => caches.match(e.request, { ignoreSearch: true })
+      .then((hit) => hit
+        || (e.request.mode === 'navigate' ? caches.match('index.html') : null)
+        || new Response('', { status: 504, statusText: 'offline' })));
+}
+
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
+
   if (url.origin !== self.location.origin) {
-    // Leaflet CDN만 캐시 우선(오프라인 지도), 지도 타일은 네트워크 그대로
+    // Leaflet CDN만 캐시 우선(오프라인 지도), 지도 타일 등은 네트워크 그대로
     if (url.hostname === 'unpkg.com' && url.pathname.includes('/leaflet@')) {
       e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => null);
+        putInCache(e.request, res);
         return res;
       })));
     }
     return;
   }
-  // 일정 데이터(plan.json·plan-b.json)는 캐시보다 네트워크를 먼저 본다 — 일정 수정이 바로 보이도록.
+
+  // 일정 데이터는 브라우저 HTTP 캐시를 완전히 건너뛴다 — 수정 즉시 반영
   if (/\/plan(-b)?\.json$/.test(url.pathname)) {
-    e.respondWith(
-      fetch(e.request).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy)).catch(() => null);
-        return res;
-      }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((hit) => hit || caches.match('plan.json')))
-    );
+    e.respondWith(networkFirst(e, { cache: 'no-store' }));
     return;
   }
-  e.respondWith(
-    caches.match(e.request, { ignoreSearch: true }).then((hit) => {
-      if (hit) return hit;
-      return fetch(e.request).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
-        return res;
-      }).catch(() => caches.match('index.html'));
-    })
-  );
+
+  // 앱 셸도 네트워크 우선(ETag 재검증) — 온라인이면 최신 HTML/JS/CSS, 오프라인일 때만 캐시
+  e.respondWith(networkFirst(e, { cache: 'no-cache' }));
 });

@@ -4,6 +4,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 let plan, planBData = null, places = {}, usage = {}, map, layer, markers = {}, here = null, hereMarker = null;
+let planRaw = '', planBRaw = '', swRegistration = null, lastVisibleCheck = 0; // 즉시 갱신용 상태
 const hasMap = () => typeof L !== 'undefined' && !!map && !!layer; // Leaflet CDN 실패 시에도 일정은 표시
 
 function mapsUrl(p) {
@@ -198,12 +199,45 @@ function dayView(day) {
   items = [...items].sort((a, b) => a.time.localeCompare(b.time));
   return { items, note, mode, hasB: !!o?.planB };
 }
-async function loadPlanB() {
-  try {
-    const r = await fetch('plan-b.json', { cache: 'no-cache' });
-    if (!r.ok) return null;
-    return await r.json();
-  } catch (e) { return null; }
+// GitHub Pages는 Cache-Control: max-age=600 이라 그냥 fetch하면 10분 묵은 일정이 보인다 — no-store로 항상 새로 받는다.
+async function fetchJson(url) {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`${url} HTTP ${r.status}`);
+  const text = await r.text();
+  return { text, data: JSON.parse(text) };
+}
+// plan.json(+plan-b.json)을 처음부터 다시 조립한다 — 갱신 때 장소·사용내역이 겹쳐 쌓이지 않게
+function buildData(p, pb) {
+  plan = p;
+  planBData = pb || null;
+  places = {};
+  usage = {};
+  plan.places.forEach((x) => { places[x.id] = x; });
+  plan.days.forEach((d) => d.items.forEach((it) => (it.places || []).forEach((id) => {
+    (usage[id] ||= []).push({ date: d.date, label: d.label, time: it.time, planB: it.route === false });
+  })));
+  applyPlanB();
+  document.title = plan.trip.title;
+  $('#title').textContent = plan.trip.title;
+}
+function buildTabs() {
+  $('#tabs').innerHTML = [['places', '장소'], ...plan.days.map((d) => [d.date, d.label])]
+    .map(([k, l]) => `<button data-tab="${esc(k)}">${esc(l)}</button>`).join('');
+}
+const REFRESH_MS = 30000;
+// 일정이 실제로 바뀌었을 때만, 보던 위치·지도 화면은 그대로 두고 다시 그린다
+async function refreshData() {
+  let a;
+  try { a = await fetchJson('plan.json'); } catch (e) { return; } // 오프라인 등 — 지금 화면을 그대로 둔다
+  let b = null;
+  try { b = await fetchJson('plan-b.json'); } catch (e) { b = null; }
+  const changed = a.text !== planRaw || (!!b && b.text !== planBRaw);
+  if (!changed) return;
+  planRaw = a.text;
+  if (b) planBRaw = b.text;
+  buildData(a.data, b ? b.data : planBData);
+  buildTabs();
+  render({ keepView: true });
 }
 function applyPlanB() {
   if (!planBData) return;
@@ -281,9 +315,12 @@ function scrollToEl(el) {
   window.scrollTo({ top, behavior: 'smooth' });
 }
 
-function render() {
+function render(opts = {}) {
+  const keepView = !!opts.keepView; // 백그라운드 갱신: 스크롤·지도 화면을 유지
   const key = currentTab();
   const time = hashParts()[1];
+  const scrollY = keepView ? window.scrollY : 0;
+  const view = keepView && map ? { center: map.getCenter(), zoom: map.getZoom() } : null;
   document.querySelectorAll('#tabs button').forEach((b) => {
     b.classList.toggle('on', b.dataset.tab === key);
     if (b.dataset.tab === key) b.scrollIntoView({ inline: 'nearest', block: 'nearest' });
@@ -292,8 +329,11 @@ function render() {
   markers = {};
   const day = plan.days.find((d) => d.date === key);
   day ? renderDay(day) : renderPlaces();
-  window.scrollTo(0, 0);
-  const target = time && document.querySelector(`.item[data-time="${CSS.escape(time)}"]`);
+  if (view) {
+    map.setView(view.center, view.zoom, { animate: false }); // fit()이 옮긴 화면을 원래대로
+    requestAnimationFrame(() => window.scrollTo(0, scrollY));
+  } else window.scrollTo(0, 0);
+  const target = !keepView && time && document.querySelector(`.item[data-time="${CSS.escape(time)}"]`);
   if (target) {
     target.classList.add('flash');
     const first = target.querySelector('.place');
@@ -319,17 +359,12 @@ function onPosition(pos) {
 }
 
 async function init() {
-  plan = await (await fetch('plan.json', { cache: 'no-cache' })).json();
-  plan.places.forEach((p) => { places[p.id] = p; });
-  plan.days.forEach((d) => d.items.forEach((it) => (it.places || []).forEach((id) => {
-    (usage[id] ||= []).push({ date: d.date, label: d.label, time: it.time, planB: it.route === false });
-  })));
-  planBData = await loadPlanB();
-  applyPlanB();
-  document.title = plan.trip.title;
-  $('#title').textContent = plan.trip.title;
-  $('#tabs').innerHTML = [['places', '장소'], ...plan.days.map((d) => [d.date, d.label])]
-    .map(([k, l]) => `<button data-tab="${esc(k)}">${esc(l)}</button>`).join('');
+  const main = await fetchJson('plan.json');
+  planRaw = main.text;
+  let sub = null;
+  try { sub = await fetchJson('plan-b.json'); planBRaw = sub.text; } catch (e) { sub = null; }
+  buildData(main.data, sub && sub.data);
+  buildTabs();
   $('#tabs').addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (b) location.hash = encodeURIComponent(b.dataset.tab);
@@ -386,6 +421,24 @@ async function init() {
 
   window.addEventListener('hashchange', render);
   render();
+  // 서비스워커 갱신으로 새로고침된 경우 보던 위치로 되돌린다
+  try {
+    const y = sessionStorage.getItem('restoreScrollY');
+    if (y != null) {
+      sessionStorage.removeItem('restoreScrollY');
+      requestAnimationFrame(() => window.scrollTo(0, parseInt(y, 10) || 0));
+    }
+  } catch (e) {}
+
+  // 앱을 다시 열었을 때(닫혀 있던 시간이 30초 이상이면) 일정·서비스워커를 새로 확인한다
+  lastVisibleCheck = Date.now();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    if (Date.now() - lastVisibleCheck < REFRESH_MS) return;
+    lastVisibleCheck = Date.now();
+    refreshData();
+    swRegistration?.update().catch(() => {});
+  });
 
   if ('geolocation' in navigator) {
     navigator.geolocation.watchPosition(onPosition, () => { $('#loc-status').textContent = '📍 위치 꺼짐'; },
@@ -396,6 +449,21 @@ async function init() {
 init().catch((e) => { $('#content').textContent = `plan.json을 불러오지 못했습니다: ${e.message}`; });
 
 // PWA: 서비스 워커 등록 (실패해도 일정 표시는 그대로 동작)
+// updateViaCache:'none' — sw.js 자체가 HTTP 캐시에 묶여 구버전이 계속 도는 일을 막는다
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+      .then((reg) => { swRegistration = reg; reg.update().catch(() => {}); })
+      .catch(() => {});
+  });
+  // 새 서비스워커가 활성화되면 앱 셸(HTML/JS/CSS)도 최신으로 — 보던 스크롤 위치는 유지한 채 새로고침
+  let hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) { hadController = true; return; } // 첫 설치에는 새로고침하지 않는다
+    if (reloading) return;
+    reloading = true;
+    try { sessionStorage.setItem('restoreScrollY', String(window.scrollY)); } catch (e) {}
+    location.reload();
+  });
 }

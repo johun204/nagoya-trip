@@ -6,10 +6,10 @@ html[data-font="large"] { font-size: 18px; }
 body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; background: #f5f6f8; color: #222; }
 header { position: sticky; top: 0; z-index: 1001; background: #fff; border-bottom: 1px solid #e3e5e8; padding: env(safe-area-inset-top) 0 0; }
 .head-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px 2px; }
-h1 { font-size: 1.125rem; margin: 0; }
-.loc { font-size: 0.75rem; color: #666; }
+h1 { font-size: 18px; margin: 0; }
+.loc { font-size: 12px; color: #666; }
 #tabs { display: flex; gap: 6px; overflow-x: auto; padding: 4px 14px 4px; }
-#tabs button { flex: none; border: 1px solid #d0d4d9; background: #fff; border-radius: 16px; padding: 6px 14px; font-size: 0.875rem; }
+#tabs button { flex: none; border: 1px solid #d0d4d9; background: #fff; border-radius: 16px; padding: 6px 14px; font-size: 14px; }
 #tabs button.on { background: #222; color: #fff; border-color: #222; }
 #map { position: sticky; top: var(--head-h, 92px); z-index: 1000; height: 38vh; min-height: 220px; }
 main { padding: 8px 12px 40px; max-width: 760px; margin: 0 auto; }
@@ -41,7 +41,7 @@ main { padding: 8px 12px 40px; max-width: 760px; margin: 0 auto; }
 .btns { display: flex; gap: 6px; flex: none; }
 .btn { font-size: 0.8125rem; padding: 6px 10px; border-radius: 8px; border: 1px solid #d0d4d9; color: #222; text-decoration: none; white-space: nowrap; }
 .btn.primary { background: #1a73e8; border-color: #1a73e8; color: #fff; }
-.num-icon span { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 0.8125rem; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.num-icon span { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 13px; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
 .tag.saved { background: #fff8d6; color: #9a7300; font-weight: 600; }
 .hours { font-size: 0.75rem; color: #555; margin-top: 3px; }
 .hours summary { cursor: pointer; }
@@ -50,7 +50,7 @@ main { padding: 8px 12px 40px; max-width: 760px; margin: 0 auto; }
 .tips li::before { content: "⚠️ "; }
 .item.offroute { background: #fafafa; border: 1px dashed #ccc; }
 .head-right { display: flex; align-items: center; gap: 8px; }
-#map-toggle { border: 1px solid #d0d4d9; background: #fff; border-radius: 14px; padding: 4px 10px; font-size: 0.75rem; }
+#map-toggle { border: 1px solid #d0d4d9; background: #fff; border-radius: 14px; padding: 4px 10px; font-size: 12px; }
 body.map-hidden #map { display: none; }
 
 .tag.go { background: #e3f0fb; color: #1a5fb4; cursor: pointer; }
@@ -66,7 +66,7 @@ body.map-hidden #map { display: none; }
 .list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 2px; }
 .list-head .section-title { margin: 0; }
 .sort { display: flex; border: 1px solid #d0d4d9; border-radius: 14px; overflow: hidden; flex: none; }
-.sort button { border: 0; background: #fff; padding: 5px 10px; font-size: 0.75rem; color: #444; }
+.sort button { border: 0; background: #fff; padding: 5px 10px; font-size: 12px; color: #444; }
 .sort button.on { background: #222; color: #fff; }
 .leg { margin: -4px 10px 6px 22px; padding: 8px 10px 8px 14px; border-left: 3px dashed #2e86ab; background: #f0f6fa; border-radius: 0 8px 8px 0; font-size: 0.7812rem; }
 .leg-head { font-weight: 700; color: #1d5f80; }
@@ -79,15 +79,15 @@ body.map-hidden #map { display: none; }
 .head-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 0 14px 6px; }
 .plan-switch { display: flex; flex: none; border: 1px solid #d0d4d9; border-radius: 16px; overflow: hidden; }
 .plan-switch[hidden] { display: none; }
-.plan-switch button { min-height: 30px; border: 0; background: #fff; padding: 3px 11px; font-size: 0.8125rem; font-weight: 600; color: #444; }
+.plan-switch button { min-height: 30px; border: 0; background: #fff; padding: 3px 10px; font-size: 13px; font-weight: 600; color: #444; }
 .plan-switch button + button { border-left: 1px solid #e3e5e8; }
 .plan-switch button.on { background: #222; color: #fff; }
 /* 글자 크기 가− / 가 / 가+ */
 .font-size { display: flex; flex: none; margin-left: auto; border: 1px solid #d0d4d9; border-radius: 16px; overflow: hidden; }
-.font-size button { min-width: 30px; min-height: 30px; border: 0; background: #fff; padding: 3px 5px; font-size: 0.8125rem; color: #444; line-height: 1; }
+.font-size button { min-width: 26px; min-height: 30px; border: 0; background: #fff; padding: 3px 4px; font-size: 13px; color: #444; line-height: 1; }
 .font-size button + button { border-left: 1px solid #e3e5e8; }
 .font-size button.on { background: #222; color: #fff; }
-.detail-toggle { min-height: 30px; border: 1px solid #d0d4d9; background: #fff; border-radius: 16px; padding: 3px 11px; font-size: 0.8125rem; color: #444; white-space: nowrap; }
+.detail-toggle { min-height: 30px; border: 1px solid #d0d4d9; background: #fff; border-radius: 16px; padding: 3px 10px; font-size: 13px; color: #444; white-space: nowrap; }
 /* 상세 숨기기: 일정 카드는 시간·제목만, 교통편은 한 줄 요약만 남긴다 */
 body.details-hidden .item .place,
 body.details-hidden .item-note,
@@ -112,6 +112,6 @@ body.details-hidden .leg-head { font-weight: 600; color: #2c5a72; }
   .item-title { font-size: 0.9688rem; }
   .time { font-size: 0.9375rem; }
   .place-name { font-size: 0.9688rem; }
-  #tabs button { padding: 5px 13px; font-size: 0.875rem; min-height: 32px; }
+  #tabs button { padding: 5px 13px; font-size: 14px; min-height: 32px; }
   .btn { padding: 8px 12px; }
 }

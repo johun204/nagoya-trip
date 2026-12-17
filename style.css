@@ -1,10 +1,10 @@
 * { box-sizing: border-box; }
 body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; background: #f5f6f8; color: #222; }
 header { position: sticky; top: 0; z-index: 1001; background: #fff; border-bottom: 1px solid #e3e5e8; padding: env(safe-area-inset-top) 0 0; }
-.head-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px 4px; }
+.head-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px 2px; }
 h1 { font-size: 18px; margin: 0; }
 .loc { font-size: 12px; color: #666; }
-#tabs { display: flex; gap: 6px; overflow-x: auto; padding: 6px 14px 6px; }
+#tabs { display: flex; gap: 6px; overflow-x: auto; padding: 4px 14px 4px; }
 #tabs button { flex: none; border: 1px solid #d0d4d9; background: #fff; border-radius: 16px; padding: 6px 14px; font-size: 14px; }
 #tabs button.on { background: #222; color: #fff; border-color: #222; }
 #map { position: sticky; top: var(--head-h, 92px); z-index: 1000; height: 38vh; min-height: 220px; }
@@ -72,13 +72,13 @@ body.map-hidden #map { display: none; }
 .leg-reserve { margin-top: 5px; background: #fdecea; color: #b3261e; border-radius: 6px; padding: 5px 7px; font-weight: 600; }
 
 /* Plan A/B 스위치 · 상세 숨기기 (헤더 고정 도구줄) */
-.head-tools { display: flex; align-items: center; gap: 8px; padding: 0 14px 8px; }
+.head-tools { display: flex; align-items: center; gap: 8px; padding: 0 14px 6px; }
 .plan-switch { display: flex; flex: none; border: 1px solid #d0d4d9; border-radius: 16px; overflow: hidden; }
 .plan-switch[hidden] { display: none; }
-.plan-switch button { min-height: 32px; border: 0; background: #fff; padding: 4px 12px; font-size: 13px; font-weight: 600; color: #444; }
+.plan-switch button { min-height: 30px; border: 0; background: #fff; padding: 3px 12px; font-size: 13px; font-weight: 600; color: #444; }
 .plan-switch button + button { border-left: 1px solid #e3e5e8; }
 .plan-switch button.on { background: #222; color: #fff; }
-.detail-toggle { margin-left: auto; min-height: 32px; border: 1px solid #d0d4d9; background: #fff; border-radius: 16px; padding: 4px 12px; font-size: 13px; color: #444; white-space: nowrap; }
+.detail-toggle { margin-left: auto; min-height: 30px; border: 1px solid #d0d4d9; background: #fff; border-radius: 16px; padding: 3px 12px; font-size: 13px; color: #444; white-space: nowrap; }
 /* 상세 숨기기: 시간·제목·장소 이름만 남기고 메모·팁·이동 구간·부가정보를 접는다 */
 body.details-hidden .item-note,
 body.details-hidden .tips,
@@ -99,6 +99,6 @@ body.details-hidden .item .place { padding-top: 4px; margin-top: 4px; }
   .item-title { font-size: 15.5px; }
   .time { font-size: 15px; }
   .place-name { font-size: 15.5px; }
-  #tabs button { padding: 6px 14px; font-size: 14.5px; min-height: 36px; }
+  #tabs button { padding: 5px 13px; font-size: 14px; min-height: 32px; }
   .btn { padding: 8px 12px; }
 }

@@ -404,9 +404,9 @@ async function init() {
   });
   // 헤더 도구줄: Plan A/B 스위치 · 글자 크기 · 상세 숨기기/보기
   $('#head-tools').addEventListener('click', (e) => {
-    const pm = e.target.closest('[data-planmode]');
+    const pm = e.target.closest('#plan-switch button[data-planmode]');
     if (pm) { setPlanMode(currentTab(), pm.dataset.planmode); return; }
-    const fs = e.target.closest('[data-font]');
+    const fs = e.target.closest('#font-size button[data-font]'); // html[data-font]와 겹치지 않게 버튼으로 한정
     if (fs) { setFontLevel(fs.dataset.font); return; }
     if (e.target.closest('#detail-toggle')) setDetailsHidden(!document.body.classList.contains('details-hidden'));
   });

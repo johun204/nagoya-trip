@@ -84,7 +84,7 @@ body.map-hidden #map { display: none; }
 .plan-switch button.on { background: #222; color: #fff; }
 /* 글자 크기 가− / 가 / 가+ */
 .font-size { display: flex; flex: none; margin-left: auto; border: 1px solid #d0d4d9; border-radius: 16px; overflow: hidden; }
-.font-size button { min-width: 24px; min-height: 30px; border: 0; background: #fff; padding: 3px 2px; font-size: 13px; color: #444; line-height: 1; }
+.font-size button { min-width: 26px; min-height: 30px; border: 0; background: #fff; padding: 3px 2px; font-size: 13px; color: #444; line-height: 1; }
 .font-size button + button { border-left: 1px solid #e3e5e8; }
 .font-size button.on { background: #222; color: #fff; }
 .detail-toggle { min-height: 30px; border: 1px solid #d0d4d9; background: #fff; border-radius: 16px; padding: 3px 8px; font-size: 13px; color: #444; white-space: nowrap; }

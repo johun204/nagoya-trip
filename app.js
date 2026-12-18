@@ -299,14 +299,16 @@ function scrollToEl(el) {
   const top = el.getBoundingClientRect().top + window.scrollY - $('header').offsetHeight - mapH - 8;
   window.scrollTo({ top, behavior: 'smooth' });
 }
-// 고정 헤더·지도 아래 보이는 영역의 가운데에 현재 일정 카드를 맞춘다
+// 고정 헤더·지도 아래 보이는 영역에 현재 일정 카드를 맞춘다 — 카드가 영역보다 길면 제목 줄이 보이도록 위쪽 정렬
 function scrollToNowTarget(el) {
   if (!el) return;
   const mapH = !isWide() && !document.body.classList.contains('map-hidden') ? $('#map').offsetHeight : 0;
   const topInset = $('header').offsetHeight + mapH;
   const rect = el.getBoundingClientRect();
-  const visibleCenter = topInset + (window.innerHeight - topInset) / 2;
-  const top = window.scrollY + rect.top + rect.height / 2 - visibleCenter;
+  const visibleH = window.innerHeight - topInset;
+  const top = rect.height > visibleH - 16
+    ? window.scrollY + rect.top - topInset - 8
+    : window.scrollY + rect.top + rect.height / 2 - (topInset + visibleH / 2);
   window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
 }
 

@@ -43,4 +43,4 @@ Plan A/B 토글 없이 하나로 합친 일정입니다. 비 오는 날·폭설 
 
 - `plan.json`: 서비스 워커와 `app.js` 모두 `cache: 'no-store'`로 받아 GitHub Pages의 10분 HTTP 캐시를 건너뜁니다. 앱을 30초 이상 벗어났다 돌아오면(`visibilitychange`) 조용히 다시 받아, 바뀐 게 있을 때만 스크롤·지도 위치를 유지한 채 다시 그립니다.
 - 앱 셸(`index.html`·`app.js`·`style.css`): 서비스 워커가 네트워크 우선(ETag 재검증)으로 처리하고, 서비스워커는 `updateViaCache: 'none'`으로 등록합니다. 새 워커가 활성화되면 보던 스크롤 위치를 유지한 채 한 번 새로고침됩니다.
-- `index.html`이 `style.css?v=9`, `app.js?v=9`처럼 버전 쿼리를 붙여 브라우저 HTTP 캐시도 비켜갑니다. **`app.js`·`style.css`·`manifest.webmanifest`를 고치면 `index.html`의 `?v=` 값과 `sw.js`의 `CACHE` 이름을 함께 올려야** 다음 방문에 바로 반영됩니다.
+- `index.html`이 `style.css?v=10`, `app.js?v=10`처럼 버전 쿼리를 붙여 브라우저 HTTP 캐시도 비켜갑니다. **`app.js`·`style.css`·`manifest.webmanifest`를 고치면 `index.html`의 `?v=` 값과 `sw.js`의 `CACHE` 이름을 함께 올려야** 다음 방문에 바로 반영됩니다.

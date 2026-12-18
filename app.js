@@ -166,11 +166,16 @@ function renderPlaces() {
 // 이전 장소 → 이 장소 이동 구간 (시간·수단·환승·요금·예약)
 function legHtml(t, cls = '') {
   if (!t) return '';
-  const head = [t.depart && t.depart !== '—' ? `${esc(t.depart)} 출발` : '', esc(t.duration), (t.modes || []).map(esc).join(' → ')]
-    .filter(Boolean).join(' · ');
+  const time = t.depart && t.depart !== '—' ? `<span class="leg-time">${esc(t.depart)} 출발</span>` : '';
+  const dur = t.duration ? `<span class="leg-dur">${esc(t.duration)}</span>` : '';
+  const modes = (t.modes || []).map((m) => `<span class="leg-mode">${esc(m)}</span>`).join('<span class="leg-sep">→</span>');
   return `
       <div class="leg${cls}">
-        <div class="leg-head">🚇 이동 · ${head}</div>
+        <div class="leg-head">
+          <span class="leg-label"><span aria-hidden="true">🚇</span> 이동</span>
+          ${time}${dur}
+          ${modes ? `<span class="leg-modes">${modes}</span>` : ''}
+        </div>
         ${(t.steps || []).length ? `<ol class="leg-steps">${t.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
         ${t.fare ? `<div class="leg-fare">💴 ${esc(t.fare)}</div>` : ''}
         ${t.reserve ? `<div class="leg-reserve">🎫 ${esc(t.reserve)}</div>` : ''}
@@ -185,6 +190,7 @@ function setDetailsHidden(hidden) {
   if (!btn) return;
   btn.textContent = hidden ? '상세 보기' : '상세 숨기기';
   btn.setAttribute('aria-pressed', hidden ? 'false' : 'true');
+  btn.setAttribute('aria-label', hidden ? '상세 보기' : '상세 숨기기');
 }
 // 글자 크기: 작게(small·기본) · 보통(medium) · 크게(large) — 선택은 기기에 저장
 const FONT_LEVELS = ['small', 'medium', 'large'];
@@ -266,21 +272,25 @@ function renderDay(day) {
     }
     const rows = ps.map((p, j) => placeRow(p, j && !it.visitAll ? '<span class="tag alt">대안</span>' : '', wd)).join('');
     const isPast = targetIdx >= 0 && i < targetIdx && /^\d/.test(it.time || ''); // 오늘의 이미 지난 일정은 흐리게
+    const timeClass = /^\d/.test(it.time || '') ? 'time' : 'time alt';
+    const tags = `${it.fixed ? '<span class="fixed-tag">예약 확정</span>' : ''}${i === targetIdx ? `<span class="now-badge">${esc(targetBadge)}</span>` : i === nextIdx ? '<span class="now-badge next">다음</span>' : ''}`;
     return `${legHtml(it.transit, isPast ? ' past' : '')}
       <div class="item${it.fixed ? ' fixed' : ''}${it.route === false ? ' offroute' : ''}${isPast ? ' past' : ''}${i === targetIdx ? ' now' : ''}${i === nextIdx ? ' next' : ''}" data-time="${esc(it.time)}">
         <div class="item-head">
-          <span class="time">${esc(it.time)}</span>
+          <span class="${timeClass}">${esc(it.time)}</span>
+          ${tags ? `<span class="item-tags">${tags}</span>` : ''}
+        </div>
+        <div class="item-title-row">
           ${num ? `<span class="num">${num}</span>` : ''}
           <span class="item-title">${esc(it.title)}</span>
-          ${it.fixed ? '<span class="fixed-tag">예약 확정</span>' : ''}
-          ${i === targetIdx ? `<span class="now-badge">${esc(targetBadge)}</span>` : i === nextIdx ? '<span class="now-badge next">다음</span>' : ''}
         </div>
         ${it.note ? `<div class="item-note">${esc(it.note)}</div>` : ''}
         ${(it.tips || []).length ? `<ul class="tips">${it.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
         ${rows}
       </div>`;
   }).join('');
-  $('#content').innerHTML = `<div class="section-title">${esc(day.label)} · ${esc(day.title)}</div>${note ? `<div class="plan-note">${esc(note)}</div>` : ''}${html}`;
+  const head = `<div class="day-head"><span class="day-kicker">${esc(day.label)}</span><h2 class="day-title section-title">${esc(day.title)}</h2></div>`;
+  $('#content').innerHTML = `${head}${note ? `<div class="plan-note">${esc(note)}</div>` : ''}<div class="timeline">${html}</div>`;
   if (route.length > 1 && hasMap()) {
     L.polyline(route.map((p) => [p.lat, p.lng]), { color: '#2e86ab', weight: 4, opacity: 0.8, dashArray: '8 6' }).addTo(layer);
   }
@@ -353,10 +363,20 @@ function defaultTab() {
   return 'places';
 }
 
+function setLocStatus(text, state) {
+  const el = $('#loc-status');
+  if (!el) return;
+  el.classList.remove('checking', 'ok', 'off');
+  if (state) el.classList.add(state);
+  const t = $('.loc-text', el);
+  if (t) t.textContent = text;
+  el.title = text;
+  el.setAttribute('aria-label', text);
+}
 function onPosition(pos) {
   const first = !here;
   here = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-  $('#loc-status').textContent = `📍 현위치 ±${Math.round(pos.coords.accuracy)}m`;
+  setLocStatus(`현위치 ±${Math.round(pos.coords.accuracy)}m`, 'ok');
   if (!hereMarker) {
     if (hasMap()) hereMarker = L.circleMarker([here.lat, here.lng], { radius: 7, color: '#fff', weight: 3, fillColor: '#1a73e8', fillOpacity: 1 }).addTo(map).bindPopup('현위치');
   } else hereMarker.setLatLng([here.lat, here.lng]);
@@ -408,7 +428,8 @@ async function init() {
 
   const setMapHidden = (hidden) => {
     document.body.classList.toggle('map-hidden', hidden);
-    $('#map-toggle').textContent = hidden ? '🗺 지도 펴기' : '🗺 지도 접기';
+    $('#map-toggle').textContent = hidden ? '지도 펴기' : '지도 접기';
+    $('#map-toggle').setAttribute('aria-label', hidden ? '지도 펴기' : '지도 접기');
     localStorage.setItem('mapHidden', hidden ? '1' : '');
     if (!hidden && map) { map.invalidateSize(); if (lastBounds) map.fitBounds(lastBounds, { padding: [30, 30], maxZoom: 16 }); }
   };
@@ -454,9 +475,9 @@ async function init() {
   });
 
   if ('geolocation' in navigator) {
-    navigator.geolocation.watchPosition(onPosition, () => { $('#loc-status').textContent = '📍 위치 꺼짐'; },
+    navigator.geolocation.watchPosition(onPosition, () => setLocStatus('위치 꺼짐', 'off'),
       { enableHighAccuracy: true, maximumAge: 30000 });
-  } else $('#loc-status').textContent = '📍 위치 미지원';
+  } else setLocStatus('위치 미지원', 'off');
 }
 
 init().catch((e) => { $('#content').textContent = `plan.json을 불러오지 못했습니다: ${e.message}`; });

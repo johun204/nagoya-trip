@@ -4,43 +4,44 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="나고야 여행 2026.12.17~12.20 일정 플래너 — 오프라인 지원">
-  <meta name="theme-color" content="#222222">
+  <meta name="theme-color" content="#FFFFFF">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="나고야 여행">
-  <link rel="manifest" href="manifest.webmanifest?v=11">
+  <link rel="manifest" href="manifest.webmanifest?v=12">
   <link rel="icon" type="image/svg+xml" href="icon.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
   <script>/* 글자 크기를 첫 화면부터 적용(기본=가장 작게) */try{var f=localStorage.getItem('fontLevel');if(f)document.documentElement.dataset.font=f;}catch(e){}</script>
   <title>나고야 여행</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <header>
+    <!-- 1줄: 타이틀 + 유틸리티 / 2줄: 날짜·장소 탭 -->
     <div class="head-row">
-      <h1 id="title">여행</h1>
-      <span class="head-right">
-        <span id="loc-status" class="loc">📍 위치 확인 중…</span>
-        <button id="map-toggle" type="button">🗺 지도 접기</button>
-      </span>
-    </div>
-    <nav id="tabs"></nav>
-    <div id="head-tools" class="head-tools">
-      <div id="font-size" class="font-size" role="group" aria-label="글자 크기">
-        <button type="button" data-font="small" aria-label="글자 작게" title="작게">가−</button>
-        <button type="button" data-font="medium" aria-label="글자 보통" title="보통">가</button>
-        <button type="button" data-font="large" aria-label="글자 크게" title="크게">가+</button>
+      <div class="head-title">
+        <h1 id="title">여행</h1>
+        <span id="loc-status" class="loc checking" role="status" title="위치 확인 중" aria-label="위치 확인 중"><span class="loc-dot" aria-hidden="true"></span><span class="loc-text">위치 확인 중</span></span>
       </div>
-      <button type="button" id="detail-toggle" class="detail-toggle" aria-pressed="true">상세 숨기기</button>
+      <div id="head-tools" class="head-tools">
+        <div id="font-size" class="font-size" role="group" aria-label="글자 크기">
+          <button type="button" data-font="small" aria-label="글자 작게" title="글자 작게">가−</button>
+          <button type="button" data-font="medium" aria-label="글자 보통" title="글자 보통">가</button>
+          <button type="button" data-font="large" aria-label="글자 크게" title="글자 크게">가+</button>
+        </div>
+        <button type="button" id="detail-toggle" class="tool-btn detail-toggle" aria-pressed="true">상세 숨기기</button>
+        <button type="button" id="map-toggle" class="tool-btn" aria-label="지도 접기">지도 접기</button>
+      </div>
     </div>
+    <nav id="tabs" aria-label="날짜·장소 탭"></nav>
   </header>
   <div id="map"></div>
   <main id="content"></main>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
   <!-- ※ app.js·style.css·manifest를 수정하면 위 ?v= 값과 sw.js의 CACHE 이름을 같이 올린다 (브라우저 10분 캐시 우회) -->
 </body>
 </html>

@@ -1,11 +1,10 @@
 // 모든 데이터는 plan.json에서 읽는다. 일정/장소 변경은 plan.json만 수정하면 된다.
-// Plan B(비 오는 날) 및 Plan A 보정은 plan-b.json에서 읽어 합친다. plan.json은 건드리지 않는다.
+// 화면을 열면 일본 시간(Asia/Tokyo) 기준 오늘 날짜 탭을 자동 선택하고, 현재 시각에 해당하는 일정 카드로 스크롤한다.
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-let plan, planBData = null, places = {}, usage = {}, map, layer, markers = {}, here = null, hereMarker = null;
-let planRaw = '', planBRaw = '', swRegistration = null, lastVisibleCheck = 0; // 즉시 갱신용 상태
-let dayState = null; // 지금 화면의 플랜 상태(헤더 Plan A/B 스위치용)
+let plan, places = {}, usage = {}, map, layer, markers = {}, here = null, hereMarker = null;
+let planRaw = '', swRegistration = null, lastVisibleCheck = 0; // 즉시 갱신용 상태
 const hasMap = () => typeof L !== 'undefined' && !!map && !!layer; // Leaflet CDN 실패 시에도 일정은 표시
 
 function mapsUrl(p) {
@@ -33,6 +32,16 @@ const cat = (p) => plan.categories[p.category] || plan.categories.unknown || { l
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 const weekday = (date) => WEEK[new Date(`${date}T12:00:00+09:00`).getDay()];
 const isClosed = (h) => /휴무/.test(h || '');
+
+// 일본 시간(Asia/Tokyo, UTC+9) 기준 오늘 날짜(YYYY-MM-DD)와 현재 시각(HH:MM) — 기기 타임존과 무관하게 나고야 현지 기준
+function tokyoNow() {
+  const parts = {};
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date()).forEach((p) => { parts[p.type] = p.value; });
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
+}
 
 // wd가 있으면 그 요일 영업시간만, 없으면 휴무일 요약 + 주간 영업시간 펼치기
 function hoursHtml(p, wd) {
@@ -80,7 +89,7 @@ function popupHtml(p) {
 
 function addMarker(p, opts = {}) {
   if (!hasMap()) return null;
-  if (p.lat == null || p.lng == null) return null; // 좌표 없는 장소(Plan B 신규)는 지도에 표시하지 않음
+  if (p.lat == null || p.lng == null) return null; // 좌표 없는 장소는 지도에 표시하지 않음
   let m;
   if (opts.num != null) {
     m = L.marker([p.lat, p.lng], {
@@ -120,7 +129,7 @@ function fit(latlngs) {
 }
 
 // 첫 방문 일정 키 (미배치는 맨 뒤)
-const visitKey = (p) => (usage[p.id] || []).map((x) => `${x.planB ? '}' : ''}${x.date} ${x.time}`).sort()[0] || '~'; // B안은 실제 일정 뒤, 미배치보다 앞
+const visitKey = (p) => (usage[p.id] || []).map((x) => `${x.date} ${x.time}`).sort()[0] || '~';
 
 function renderPlaces() {
   const list = Object.values(places);
@@ -168,33 +177,6 @@ function legHtml(t) {
       </div>`;
 }
 
-// ---- Plan A/B (plan-b.json) ----
-function cloneItem(it) { return { ...it, places: [...(it.places || [])], tips: [...(it.tips || [])] }; }
-function applyDayEdits(items, edits) {
-  if (!edits) return items;
-  let out = items.map(cloneItem);
-  (edits.removeTimes || []).forEach((t) => { out = out.filter((it) => it.time !== t); });
-  Object.entries(edits.replace || {}).forEach(([t, ni]) => {
-    const i = out.findIndex((it) => it.time === t);
-    if (i >= 0) out[i] = cloneItem(ni);
-  });
-  (edits.add || []).forEach((ni) => out.push(cloneItem(ni)));
-  Object.entries(edits.addTips || {}).forEach(([t, tips]) => {
-    const it = out.find((x) => x.time === t);
-    if (it) it.tips.push(...tips);
-  });
-  return out;
-}
-const planModeKey = (date) => `planMode:${date}`;
-const getPlanMode = (date) => (localStorage.getItem(planModeKey(date)) === 'B' ? 'B' : 'A');
-function setPlanMode(date, mode) { localStorage.setItem(planModeKey(date), mode); render(); }
-// 헤더의 Plan A/B 스위치: B안이 있는 날에만 보이고, 지금 모드를 표시한다
-function syncHeadTools() {
-  const sw = $('#plan-switch');
-  if (!sw) return;
-  sw.hidden = !dayState?.hasB;
-  sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.planmode === (dayState?.mode || 'A')));
-}
 // 상세설명(메모·팁·이동 구간·장소 부가정보) 접기/펴기 — 선택은 기기에 저장한다
 function setDetailsHidden(hidden) {
   document.body.classList.toggle('details-hidden', hidden);
@@ -212,17 +194,12 @@ function setFontLevel(level) {
   try { localStorage.setItem('fontLevel', level); } catch (e) {}
   document.querySelectorAll('#font-size button').forEach((b) => b.classList.toggle('on', b.dataset.font === level));
 }
+
 function dayView(day) {
-  const o = planBData?.days?.[day.date] || null;
-  let items = applyDayEdits(day.items, o?.planA);
-  let note = o?.planA?.note || '';
-  let mode = 'A';
-  if (o?.planB) {
-    mode = getPlanMode(day.date);
-    if (mode === 'B') { items = applyDayEdits(items, o.planB); note = o.planB.note || note; }
-  }
-  items = [...items].sort((a, b) => a.time.localeCompare(b.time));
-  return { items, note, mode, hasB: !!o?.planB };
+  return {
+    items: [...day.items].sort((a, b) => a.time.localeCompare(b.time)),
+    note: day.note || '',
+  };
 }
 // GitHub Pages는 Cache-Control: max-age=600 이라 그냥 fetch하면 10분 묵은 일정이 보인다 — no-store로 항상 새로 받는다.
 async function fetchJson(url) {
@@ -231,17 +208,15 @@ async function fetchJson(url) {
   const text = await r.text();
   return { text, data: JSON.parse(text) };
 }
-// plan.json(+plan-b.json)을 처음부터 다시 조립한다 — 갱신 때 장소·사용내역이 겹쳐 쌓이지 않게
-function buildData(p, pb) {
+// plan.json을 처음부터 다시 조립한다 — 갱신 때 장소·사용내역이 겹쳐 쌓이지 않게
+function buildData(p) {
   plan = p;
-  planBData = pb || null;
   places = {};
   usage = {};
   plan.places.forEach((x) => { places[x.id] = x; });
   plan.days.forEach((d) => d.items.forEach((it) => (it.places || []).forEach((id) => {
-    (usage[id] ||= []).push({ date: d.date, label: d.label, time: it.time, planB: it.route === false });
+    (usage[id] ||= []).push({ date: d.date, label: d.label, time: it.time });
   })));
-  applyPlanB();
   document.title = plan.trip.title;
   $('#title').textContent = plan.trip.title;
 }
@@ -254,47 +229,33 @@ const REFRESH_MS = 30000;
 async function refreshData() {
   let a;
   try { a = await fetchJson('plan.json'); } catch (e) { return; } // 오프라인 등 — 지금 화면을 그대로 둔다
-  let b = null;
-  try { b = await fetchJson('plan-b.json'); } catch (e) { b = null; }
-  const changed = a.text !== planRaw || (!!b && b.text !== planBRaw);
-  if (!changed) return;
+  if (a.text === planRaw) return;
   planRaw = a.text;
-  if (b) planBRaw = b.text;
-  buildData(a.data, b ? b.data : planBData);
+  buildData(a.data);
   buildTabs();
   render({ keepView: true });
 }
-function applyPlanB() {
-  if (!planBData) return;
-  (planBData.places || []).forEach((p) => { places[p.id] = p; });
-  (planBData.infoAdd || []).forEach((s) => plan.trip.info.push(s));
-  Object.entries(planBData.days || {}).forEach(([date, o]) => {
-    const day = plan.days.find((d) => d.date === date);
-    if (!day) return;
-    const collect = (edits, isB) => {
-      if (!edits) return;
-      const pushIds = (it) => (it.places || []).forEach((id) => {
-        (usage[id] ||= []).push({ date, label: day.label, time: it.time, planB: isB });
-      });
-      (edits.add || []).forEach(pushIds);
-      Object.values(edits.replace || {}).forEach(pushIds);
-    };
-    collect(o.planA, false);
-    collect(o.planB, true);
-  });
-}
 
 function renderDay(day) {
-  const { items, note, mode, hasB } = dayView(day);
-  dayState = { mode, hasB }; // 헤더 스위치가 이 값을 따른다(syncHeadTools)
+  const { items, note } = dayView(day);
   const route = [];
   const wd = weekday(day.date);
   let n = 0;
-  const html = items.map((it) => {
+  // 일본 시간 기준 지금 진행 중인 일정(현재 시각 이하의 마지막 일정)과 다음 일정 — 오늘 탭일 때만 표시
+  const now = tokyoNow();
+  const timedIdx = items.map((_, i) => i).filter((i) => /^\d{1,2}:\d{2}$/.test(items[i].time || ''));
+  let targetIdx = -1, nextIdx = -1, targetBadge = '';
+  if (day.date === now.date && timedIdx.length) {
+    const past = [...timedIdx].reverse().find((i) => items[i].time <= now.time);
+    const future = timedIdx.find((i) => items[i].time > now.time);
+    if (past != null) { targetIdx = past; targetBadge = '지금 진행 중'; nextIdx = future ?? -1; }
+    else if (future != null) { targetIdx = future; targetBadge = '다음 일정'; }
+  }
+  const html = items.map((it, i) => {
     const ps = (it.places || []).map((id) => places[id]).filter(Boolean);
     let num = '';
     if (it.route === false) {
-      ps.forEach((p) => addMarker(p, { small: true })); // 동선 제외 (예: B안)
+      ps.forEach((p) => addMarker(p, { small: true })); // 동선 제외 (선택·대안 일정)
     } else if (ps.length) {
       const main = ps[0];
       const last = route[route.length - 1];
@@ -303,17 +264,17 @@ function renderDay(day) {
       addMarker(main, { num });
       ps.slice(1).forEach((p) => addMarker(p, { small: true }));
     }
-    const rows = ps.map((p, i) => placeRow(p, i && !it.visitAll ? '<span class="tag alt">대안</span>' : '', wd)).join('');
+    const rows = ps.map((p, j) => placeRow(p, j && !it.visitAll ? '<span class="tag alt">대안</span>' : '', wd)).join('');
     return `${legHtml(it.transit)}
-      <div class="item${it.fixed ? ' fixed' : ''}${it.route === false ? ' offroute' : ''}" data-time="${esc(it.time)}">
+      <div class="item${it.fixed ? ' fixed' : ''}${it.route === false ? ' offroute' : ''}${i === targetIdx ? ' now' : ''}${i === nextIdx ? ' next' : ''}" data-time="${esc(it.time)}">
         <div class="item-head">
           <span class="time">${esc(it.time)}</span>
           ${num ? `<span class="num">${num}</span>` : ''}
           <span class="item-title">${esc(it.title)}</span>
           ${it.fixed ? '<span class="fixed-tag">예약 확정</span>' : ''}
+          ${i === targetIdx ? `<span class="now-badge">${esc(targetBadge)}</span>` : i === nextIdx ? '<span class="now-badge next">다음</span>' : ''}
         </div>
         ${it.note ? `<div class="item-note">${esc(it.note)}</div>` : ''}
-        ${it.planBReason ? `<div class="item-note planb-why">☔ ${esc(it.planBReason)}</div>` : ''}
         ${(it.tips || []).length ? `<ul class="tips">${it.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
         ${rows}
       </div>`;
@@ -323,6 +284,7 @@ function renderDay(day) {
     L.polyline(route.map((p) => [p.lat, p.lng]), { color: '#2e86ab', weight: 4, opacity: 0.8, dashArray: '8 6' }).addTo(layer);
   }
   fit(items.flatMap((it) => (it.places || []).map((id) => places[id]).filter((p) => p && p.lat != null && p.lng != null).map((p) => [p.lat, p.lng])));
+  return targetIdx >= 0 ? $('#content .item.now') : null;
 }
 
 // 해시 형식: #<탭> 또는 #<날짜>@<시간> (해당 일정으로 스크롤)
@@ -335,6 +297,16 @@ function scrollToEl(el) {
   const mapH = !isWide() && !document.body.classList.contains('map-hidden') ? $('#map').offsetHeight : 0;
   const top = el.getBoundingClientRect().top + window.scrollY - $('header').offsetHeight - mapH - 8;
   window.scrollTo({ top, behavior: 'smooth' });
+}
+// 고정 헤더·지도 아래 보이는 영역의 가운데에 현재 일정 카드를 맞춘다
+function scrollToNowTarget(el) {
+  if (!el) return;
+  const mapH = !isWide() && !document.body.classList.contains('map-hidden') ? $('#map').offsetHeight : 0;
+  const topInset = $('header').offsetHeight + mapH;
+  const rect = el.getBoundingClientRect();
+  const visibleCenter = topInset + (window.innerHeight - topInset) / 2;
+  const top = window.scrollY + rect.top + rect.height / 2 - visibleCenter;
+  window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
 }
 
 function render(opts = {}) {
@@ -350,9 +322,9 @@ function render(opts = {}) {
   if (layer) layer.clearLayers();
   markers = {};
   const day = plan.days.find((d) => d.date === key);
-  if (day) renderDay(day);
-  else { dayState = null; renderPlaces(); }
-  syncHeadTools();
+  let nowTarget = null;
+  if (day) nowTarget = renderDay(day);
+  else renderPlaces();
   if (view) {
     map.setView(view.center, view.zoom, { animate: false }); // fit()이 옮긴 화면을 원래대로
     requestAnimationFrame(() => window.scrollTo(0, scrollY));
@@ -363,12 +335,19 @@ function render(opts = {}) {
     const first = target.querySelector('.place');
     if (first) focusPlace(first.dataset.place);
     requestAnimationFrame(() => scrollToEl(target));
+  } else if (!keepView && opts.autoScroll && nowTarget) {
+    // 레이아웃이 끝난 뒤 오늘·현재 시각 일정 카드로 부드럽게 스크롤
+    requestAnimationFrame(() => requestAnimationFrame(() => scrollToNowTarget(nowTarget)));
   }
 }
 
 function defaultTab() {
-  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
-  return plan.days.some((d) => d.date === today) ? today : 'places';
+  const today = tokyoNow().date;
+  if (plan.days.some((d) => d.date === today)) return today; // 오늘 날짜 탭 자동 선택
+  const first = plan.days[0], last = plan.days[plan.days.length - 1];
+  if (first && today < first.date) return first.date; // 여행 전이면 첫날
+  if (last && today > last.date) return last.date; // 여행 후면 마지막 날
+  return 'places';
 }
 
 function onPosition(pos) {
@@ -385,9 +364,7 @@ function onPosition(pos) {
 async function init() {
   const main = await fetchJson('plan.json');
   planRaw = main.text;
-  let sub = null;
-  try { sub = await fetchJson('plan-b.json'); planBRaw = sub.text; } catch (e) { sub = null; }
-  buildData(main.data, sub && sub.data);
+  buildData(main.data);
   buildTabs();
   $('#tabs').addEventListener('click', (e) => {
     const b = e.target.closest('button');
@@ -402,10 +379,8 @@ async function init() {
     const el = e.target.closest('.place');
     if (el) focusPlace(el.dataset.place);
   });
-  // 헤더 도구줄: Plan A/B 스위치 · 글자 크기 · 상세 숨기기/보기
+  // 헤더 도구줄: 글자 크기 · 상세 숨기기/보기
   $('#head-tools').addEventListener('click', (e) => {
-    const pm = e.target.closest('#plan-switch button[data-planmode]');
-    if (pm) { setPlanMode(currentTab(), pm.dataset.planmode); return; }
     const fs = e.target.closest('#font-size button[data-font]'); // html[data-font]와 겹치지 않게 버튼으로 한정
     if (fs) { setFontLevel(fs.dataset.font); return; }
     if (e.target.closest('#detail-toggle')) setDetailsHidden(!document.body.classList.contains('details-hidden'));
@@ -452,7 +427,10 @@ async function init() {
   }, { passive: true });
 
   window.addEventListener('hashchange', render);
-  render();
+  let hasRestore = false;
+  try { hasRestore = sessionStorage.getItem('restoreScrollY') != null; } catch (e) {}
+  // 처음 열 때: 오늘 날짜 탭(일본 시간 기준) + 현재 시각 일정 카드로 자동 스크롤
+  render({ autoScroll: !hasRestore });
   // 서비스워커 갱신으로 새로고침된 경우 보던 위치로 되돌린다
   try {
     const y = sessionStorage.getItem('restoreScrollY');

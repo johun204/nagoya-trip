@@ -2,7 +2,7 @@
   "id": "./",
   "name": "나고야 여행 플래너",
   "short_name": "나고야 여행",
-  "description": "나고야 여행 2026.12.17~12.20 일정 — Plan A/B, 오프라인 지원",
+  "description": "나고야 여행 2026.12.17~12.20 일정 — 오프라인 지원",
   "lang": "ko",
   "start_url": "./index.html",
   "scope": "./",

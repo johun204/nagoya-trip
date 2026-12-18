@@ -164,12 +164,12 @@ function renderPlaces() {
 }
 
 // 이전 장소 → 이 장소 이동 구간 (시간·수단·환승·요금·예약)
-function legHtml(t) {
+function legHtml(t, cls = '') {
   if (!t) return '';
   const head = [t.depart && t.depart !== '—' ? `${esc(t.depart)} 출발` : '', esc(t.duration), (t.modes || []).map(esc).join(' → ')]
     .filter(Boolean).join(' · ');
   return `
-      <div class="leg">
+      <div class="leg${cls}">
         <div class="leg-head">🚇 이동 · ${head}</div>
         ${(t.steps || []).length ? `<ol class="leg-steps">${t.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
         ${t.fare ? `<div class="leg-fare">💴 ${esc(t.fare)}</div>` : ''}
@@ -265,8 +265,9 @@ function renderDay(day) {
       ps.slice(1).forEach((p) => addMarker(p, { small: true }));
     }
     const rows = ps.map((p, j) => placeRow(p, j && !it.visitAll ? '<span class="tag alt">대안</span>' : '', wd)).join('');
-    return `${legHtml(it.transit)}
-      <div class="item${it.fixed ? ' fixed' : ''}${it.route === false ? ' offroute' : ''}${i === targetIdx ? ' now' : ''}${i === nextIdx ? ' next' : ''}" data-time="${esc(it.time)}">
+    const isPast = targetIdx >= 0 && i < targetIdx && /^\d/.test(it.time || ''); // 오늘의 이미 지난 일정은 흐리게
+    return `${legHtml(it.transit, isPast ? ' past' : '')}
+      <div class="item${it.fixed ? ' fixed' : ''}${it.route === false ? ' offroute' : ''}${isPast ? ' past' : ''}${i === targetIdx ? ' now' : ''}${i === nextIdx ? ' next' : ''}" data-time="${esc(it.time)}">
         <div class="item-head">
           <span class="time">${esc(it.time)}</span>
           ${num ? `<span class="num">${num}</span>` : ''}
@@ -317,7 +318,7 @@ function render(opts = {}) {
   const view = keepView && map ? { center: map.getCenter(), zoom: map.getZoom() } : null;
   document.querySelectorAll('#tabs button').forEach((b) => {
     b.classList.toggle('on', b.dataset.tab === key);
-    if (b.dataset.tab === key) b.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+    if (b.dataset.tab === key) b.scrollIntoView({ inline: 'center', block: 'nearest' }); // 모바일에서 활성 탭이 가운데 오도록
   });
   if (layer) layer.clearLayers();
   markers = {};

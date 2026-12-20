@@ -4,9 +4,9 @@
    - Leaflet CDN만 캐시 우선(오프라인 지도), 지도 타일은 그대로 통과
    ※ <link>/<script> 요청은 no-cors라 Request 복제 시 캐시 모드가 먹지 않는다 → URL로 새 Request를 만들어 cors 모드로 받는다.
 */
-const CACHE = 'nagoya-trip-v21';
+const CACHE = 'nagoya-trip-v22';
 // index.html의 ?v= 와 같이 맞춘다 — URL이 바뀌면 브라우저 10분 캐시를 타지 않는다
-const ASSETS = ['./', 'index.html', 'style.css?v=21', 'app.js?v=21', 'plan.json', 'manifest.webmanifest?v=21',
+const ASSETS = ['./', 'index.html', 'style.css?v=22', 'app.js?v=22', 'plan.json', 'manifest.webmanifest?v=22',
   'icon.svg', 'icon-192.png', 'icon-512.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'];
 
